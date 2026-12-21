@@ -6,7 +6,7 @@ Defaults: **1920×1080**, **at most 10% cropped image area**, **no subfolders**,
 
 ## Setup
 
-Requires Python 3.11+ and Pillow. From the project directory:
+Requires Python 3.11+ and Pillow 11.1+. From the project directory:
 
 ```sh
 python3 -m venv .venv
@@ -63,6 +63,18 @@ Open the printed `report.html` in your browser. Each candidate has an ID such as
 Wallpaper filenames include the full random run ID and candidate number: `RUN_ID_c0001.jpg`, `RUN_ID_c0002.jpg`, and so on. Candidate IDs remain short for approval commands. Filenames stay the same during finalization, so wallpapers from different runs can also be collected in a single directory without repeating names. Existing reports using the older `c0001.jpg` names remain supported and retain their original filenames.
 
 Grouping is deterministic and searches at most 18 companions per anchor image. It favors low crop amounts, but does not guarantee globally optimal grouping or aesthetic matches. Unmatched, too-small, and unreadable images are listed in the report. Generating another run may reuse sources from previous runs; finalize approved images before generating the next batch if you want to avoid that.
+
+### digiKam tags
+
+New collages automatically merge tags from every source, remove exact duplicates, and embed the result in the JPEG. Hierarchies such as `Places/Beach` are preserved. The HTML report lists the merged tags, and the manifest records both the source tags and the combined tags. Finalization preserves the embedded metadata because it moves the verified file unchanged. Existing collages are not modified retroactively.
+
+Tags are read from embedded digiKam XMP, Lightroom XMP hierarchies, Dublin Core keywords, IPTC keywords, and EXIF Windows keywords. The output writes tag-only XMP using `digiKam:TagsList`, `lr:hierarchicalSubject`, and `dc:subject`. Source camera settings, GPS positions, ratings, captions, and face rectangles are not copied into the composite.
+
+For XMP sidecars, `image.jpg.xmp` takes precedence over `image.xmp`, and an existing sidecar is authoritative over embedded tags, including when its tag list is empty. digiKam's own hierarchy takes precedence over Lightroom's when both are present. Finalization moves or removes image files only; source sidecars remain in their original location. Tags represent the metadata available at generation time.
+
+If tags exist only inside digiKam's database, first use its [Metadata Synchronizer](https://docs.digikam.org/en/maintenance_tools/maintenance_metadata.html) in the database-to-files direction, with image-tag writing enabled in [Metadata Settings](https://docs.digikam.org/en/setup_application/metadata_settings.html). Wallpaper Workbench does not open or change digiKam's database.
+
+Invalid or oversized tag metadata stops generation with an error rather than silently discarding tags. Untagged images still work normally. Standard JPEG XMP has a size limit; tag lists that do not fit are reported rather than truncated.
 
 ## 3. Finalize approved collages
 

@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 from ..shared.files import verify
 from ..shared.images import crop_fraction, inspect, open_rgb, scan
 from ..shared.reports import new_run, preview_image, save_manifest, source_previews, write_report
+from ..shared.tags import encode_xmp, merge_tags, read_tags
 
 
 DEFAULT_MAX_CANDIDATES = 10
@@ -60,7 +61,7 @@ def groups(images: list[dict], settings):
         yield leftovers, None
 
 
-def render(group, geometry, settings, output: Path) -> None:
+def render(group, geometry, settings, output: Path, *, xmp: bytes = b"") -> None:
     height, widths, _ = geometry
     with Image.new("RGB", (sum(widths), height)) as canvas:
         offset = 0
@@ -74,7 +75,7 @@ def render(group, geometry, settings, output: Path) -> None:
             offset += width
         with ImageOps.fit(canvas, (settings.width, settings.height), method=Image.Resampling.LANCZOS) as result:
             with output.open("xb") as stream:
-                result.save(stream, "JPEG", quality=95, subsampling=0)
+                result.save(stream, "JPEG", quality=95, subsampling=0, xmp=xmp)
 
 
 def collage(settings, output: Path, *, max_candidates: int = DEFAULT_MAX_CANDIDATES,
@@ -99,8 +100,15 @@ def collage(settings, output: Path, *, max_candidates: int = DEFAULT_MAX_CANDIDA
             continue
         candidate_id = f'c{len(manifest["candidates"]) + 1:04d}'
         path = run / "wallpapers" / f'{manifest["run_id"]}_{candidate_id}.jpg'
-        render(group, geometry, settings, path)
+        source_tags = []
+        for source in group:
+            tags = read_tags(Path(source["path"]))
+            source["tags"] = tags.as_dict()
+            source_tags.append(tags)
+        merged_tags = merge_tags(source_tags)
+        render(group, geometry, settings, path, xmp=encode_xmp(merged_tags))
         record = {"id": candidate_id, "sources": group, "output": inspect(path),
+                  "tags": merged_tags.as_dict(),
                   "crop_fraction": geometry[2], "status": "generated",
                   "layout": {"height": geometry[0], "widths": geometry[1], "policy": "center-crop"}}
         previews[candidate_id] = ('<h3>Wallpaper</h3>' + preview_image(path, candidate_id)

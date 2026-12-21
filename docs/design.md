@@ -24,6 +24,18 @@ New JPEG filenames are `RUN_ID_cNNNN.jpg`, using the full UUID run ID and sequen
 
 Candidate approval is explicit: pass IDs from the report to `finalize --candidate`, or use `finalize --all` to approve all candidates in the specified manifest. These options are mutually exclusive and one is required. An empty manifest with `--all` yields an empty plan without creating a finalization journal or changing files. Expanding the full candidate list happens under the manifest lock, after schema and path validation. No candidate is approved automatically.
 
+## Tags
+
+Read source tags only for groups that will actually be rendered, preserving the existing input and candidate limits. Merge exact keyword duplicates and preserve case and Unicode. Prefer digiKam hierarchy paths (`Xmp.digiKam.TagsList`, slash-separated) to Lightroom paths (`Xmp.lr.hierarchicalSubject`, pipe-separated). Flat keywords from XMP Dublin Core, IPTC, and Windows EXIF are included; a hierarchical tag's leaf keyword does not create a second root tag unless a source explicitly supplies that root tag.
+
+Recognize embedded XMP in JPEG and other Pillow formats, PNG XMP text, and TIFF tag 700. Recognize the two common XMP sidecar names, with `image.ext.xmp` preferred over `image.xmp`. An existing sidecar is authoritative, including an empty tag set. Refuse symlink sidecars. Sidecars are read only and are not archived or deleted by finalization. The snapshot of their tags at generation is embedded in the generated image; later sidecar changes are not monitored. No digiKam database access is performed.
+
+Emit a fresh XMP packet with `dc:subject` as an RDF Bag, `digiKam:TagsList` as an RDF Seq, and `lr:hierarchicalSubject` as an RDF Bag. These fields preserve tag hierarchy and flat keywords without copying unrelated source metadata. Pillow 11.1+ is required for explicit JPEG XMP writing. Compute the output hash after the metadata is embedded, so finalization verifies the image and its tags together. Record tags per source and per candidate in the manifest, and escape tags in the HTML report.
+
+Bound XMP reads to 1 MiB, reject DTD/entity declarations, and reject malformed XML or an output packet larger than JPEG's standard APP1 XMP payload limit (65,504 bytes). Fail before rendering the candidate rather than truncating tags. No extended XMP packet writing is provided. Untagged sources produce an untagged output. Existing manifests without tag fields remain valid.
+
+Format references: [digiKam metadata settings](https://docs.digikam.org/en/setup_application/metadata_settings.html), [digiKam namespace](https://exiv2.org/tags-xmp-digiKam.html), and [Pillow's explicit JPEG XMP option](https://pillow.readthedocs.io/en/stable/releasenotes/11.1.0.html#writing-xmp-bytes-to-jpeg-and-mpo).
+
 ## Finalization and recovery
 
 The manifest source root must match the explicitly configured source. Finalization rejects output path escapes, source path escapes, symlinks, shared sources, and overlapping source/run/destination/archive roots. It verifies the chosen outputs and sources before the first mutation. Expected hashes detect accidental changes; manifests are local records, not authenticated documents.
@@ -45,3 +57,5 @@ Machine-specific settings belong in an ignored `.env`, with generic keys in `.en
 ## Verification
 
 Tests use generated images and temporary directories. Coverage includes configuration precedence, EXIF orientation, crop boundaries, minimum resolution, nonrecursive scanning, corrupt and animated images, deterministic grouping, output geometry, reports, exclusive copying, changed files, path containment, source reuse, explicit deletion, and interrupted finalization.
+
+Metadata fixtures cover embedded XMP, both sidecar names, empty-sidecar precedence, PNG XMP, real JPEG IPTC segments, EXIF keywords, hierarchy preference, duplicate merging, Unicode, report escaping, invalid and oversized packets, source preservation, and tag retention after finalization.

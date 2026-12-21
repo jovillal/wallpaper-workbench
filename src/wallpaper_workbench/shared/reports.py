@@ -52,11 +52,15 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
     sections = []
     for candidate in manifest["candidates"]:
         output = candidate["output"]["path"]
+        tags_note = ""
+        if "tags" in candidate:
+            tags = candidate["tags"]["hierarchical"]
+            tags_note = '<p>Tags: ' + (escape(", ".join(tags)) if tags else 'none found in file metadata') + '</p>'
         sections.append(f'<section><h2>{escape(candidate["id"])}</h2>'
                         f'<p>Output: <code>{escape(output)}</code></p>'
                         f'<p>Status: {escape(candidate["status"])}, '
                         f'crop: {candidate["crop_fraction"]:.2%}</p>'
-                        + previews[candidate["id"]] + '</section>')
+                        + tags_note + previews[candidate["id"]] + '</section>')
     diagnostics = "".join(f'<li>{escape(item["path"])}: {escape(item["reason"])}</li>'
                           for item in manifest["skipped"] + manifest["errors"])
     body = ('<!doctype html><html lang="en"><meta charset="utf-8">'
