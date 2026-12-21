@@ -11,6 +11,10 @@ from ..shared.images import crop_fraction, inspect, open_rgb, scan
 from ..shared.reports import new_run, preview_image, save_manifest, source_previews, write_report
 
 
+DEFAULT_MAX_CANDIDATES = 10
+DEFAULT_MAX_IMAGES = 100
+
+
 def layout(group: list[dict], settings):
     ratio = sum(image["width"] / image["height"] for image in group)
     height = max(settings.height, math.ceil(settings.width / ratio))
@@ -73,9 +77,13 @@ def render(group, geometry, settings, output: Path) -> None:
                 result.save(stream, "JPEG", quality=95, subsampling=0)
 
 
-def collage(settings, output: Path) -> Path:
+def collage(settings, output: Path, *, max_candidates: int = DEFAULT_MAX_CANDIDATES,
+            max_images: int = DEFAULT_MAX_IMAGES) -> Path:
+    if max_candidates < 1 or max_images < 1:
+        raise ValueError("Maximum candidates and images must be positive integers")
     run, manifest = new_run(output, settings, "collage")
-    images, manifest["errors"] = scan(settings.source, settings.recursive, (output.resolve(),))
+    manifest["limits"] = {"max_candidates": max_candidates, "max_images": max_images}
+    images, manifest["errors"] = scan(settings.source, settings.recursive, (output.resolve(),), max_images=max_images)
     portraits = []
     for image in images:
         if image["width"] < image["height"]:
@@ -99,6 +107,8 @@ def collage(settings, output: Path) -> Path:
                                   + '<h3>Sources</h3>' + source_previews(group))
         manifest["candidates"].append(record)
         save_manifest(run, manifest)
+        if len(manifest["candidates"]) >= max_candidates:
+            break
     save_manifest(run, manifest)
     write_report(run, manifest, previews)
     return run

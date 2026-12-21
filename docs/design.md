@@ -14,6 +14,10 @@ The grouping algorithm considers an anchor and up to 18 subsequent portrait cand
 
 Each source is resized to the common height needed to cover the requested screen. The resulting canvas is center-cropped to exact dimensions without stretching or blended borders. Integer layout geometry determines the recorded crop fraction. No source is reused in a run. A source can appear in another run until it is archived or deleted.
 
+Collage runs default to at most 10 generated candidates and 100 source images examined. CLI options `--max-candidates` and `--max-images` override these positive limits. Input limits count supported image files attempted, including unreadable and nonportrait files. Inspection returns before decoding or hashing images beyond the input budget. Candidate generation stops immediately after saving the last allowed candidate, without evaluating another group. Selection retains its unlimited scan behavior.
+
+Manifests record the batch limits, and reports explain that unexamined or unused files outside the batch are not all listed as skipped. Files are visited in deterministic sorted order; repeated runs do not advance a cursor or remember prior batches. Directory listings still require enumerating names, and each individual image's decoding cost depends on its dimensions.
+
 The run directory contains generated JPEGs, an HTML contact sheet with embedded previews, and a version 1 JSON manifest. The manifest records run and candidate IDs, paths, source and output dimensions, source sizes, SHA-256 hashes, layout, crop allowance, and generation settings. It contains personal metadata and belongs outside Git.
 
 Candidate approval is explicit: pass IDs from the report to `finalize --candidate`. No candidate is approved automatically.

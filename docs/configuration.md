@@ -43,6 +43,8 @@ Relative paths from a dotenv file resolve against that file's directory. Relativ
 
 Generation commands expose `--source`, `--recursive` / `--no-recursive`, `--width`, `--height`, and `--max-crop` overrides. Upscaling is disabled unless `--allow-upscale` is passed. Paths for output runs, wallpapers, and archives are command-line options rather than environment settings; their defaults are `data/runs`, `data/wallpapers`, and `data/archive` relative to the working directory. All default output locations are ignored by Git.
 
+Collage batch limits are command-line options: `--max-candidates` defaults to 10 generated wallpapers, and `--max-images` defaults to 100 source images examined. Both require positive integers; they do not have environment settings. See the [collage workflow](../README.md#2-generate-collage-candidates).
+
 ## Public repository hygiene
 
 - Keep machine-specific paths and future credentials in ignored `.env` files or process environment variables. No credentials are required for the current local image workflows.

@@ -36,8 +36,11 @@ def inspect(path: Path) -> dict:
             "bytes": path.stat().st_size, "sha256": file_hash(path)}
 
 
-def scan(source: Path, recursive: bool, excluded=()) -> tuple[list[dict], list[dict]]:
+def scan(source: Path, recursive: bool, excluded=(), *, max_images: int | None = None) -> tuple[list[dict], list[dict]]:
+    if max_images is not None and max_images < 1:
+        raise ValueError("Maximum images must be a positive integer")
     images, errors = [], []
+    examined = 0
     excluded = tuple(path.resolve() for path in excluded)
 
     def ignored(path):
@@ -53,6 +56,9 @@ def scan(source: Path, recursive: bool, excluded=()) -> tuple[list[dict], list[d
             path = base / name
             if ignored(path) or path.suffix.lower() not in EXTENSIONS or not path.is_file():
                 continue
+            if max_images is not None and examined >= max_images:
+                return images, errors
+            examined += 1
             try:
                 images.append(inspect(path))
             except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:

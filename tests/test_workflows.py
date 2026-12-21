@@ -1,7 +1,7 @@
 """Behavior checks using synthetic images and isolated temporary directories."""
 
 import argparse
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import os
@@ -143,6 +143,72 @@ class WorkspaceTest(unittest.TestCase):
         paths = [source["path"] for record in records for source in record["sources"]]
         self.assertEqual(len(records), 2)
         self.assertEqual(len(set(paths)), 6)
+
+    def test_collage_limits_output_and_source_inspection(self):
+        self.portraits(12)
+        with patch("wallpaper_workbench.shared.images.inspect", wraps=inspect) as inspected:
+            run = collage(self.settings, self.runs, max_candidates=1, max_images=6)
+        self.assertEqual(inspected.call_count, 6)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 1)
+        self.assertEqual(len(list((run / "wallpapers").glob("*.jpg"))), 1)
+        self.assertEqual(len(list(self.source.iterdir())), 12)
+        self.assertEqual(manifest["limits"], {"max_candidates": 1, "max_images": 6})
+        self.assertIn("only part of the collection", (run / "report.html").read_text())
+        self.finish(run, apply=True)
+        self.assertEqual(len(list(self.source.iterdir())), 9)
+
+    def test_default_collage_output_batch_is_ten(self):
+        self.portraits(33)
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 10)
+
+    def test_default_collage_input_batch_is_one_hundred(self):
+        for index in range(101):
+            self.image(f"landscape{index:03}.png", (192, 108))
+        with patch("wallpaper_workbench.shared.images.inspect", wraps=inspect) as inspected:
+            run = collage(self.settings, self.runs)
+        self.assertEqual(inspected.call_count, 100)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["skipped"]), 100)
+
+    def test_scan_input_limit_includes_corrupt_images(self):
+        (self.source / "000-broken.jpg").write_bytes(b"broken")
+        (self.source / "001-unrelated.txt").write_text("not an image")
+        self.portraits(3)
+        with patch("wallpaper_workbench.shared.images.inspect", wraps=inspect) as inspected:
+            images, errors = scan(self.source, False, max_images=2)
+        self.assertEqual(inspected.call_count, 2)
+        self.assertEqual(len(images), 1)
+        self.assertEqual(len(errors), 1)
+
+    def test_small_input_batch_can_produce_no_candidates(self):
+        self.portraits(3)
+        run = collage(self.settings, self.runs, max_candidates=1, max_images=2)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertFalse(manifest["candidates"])
+        self.assertEqual(len(manifest["skipped"]), 2)
+        self.assertTrue((run / "report.html").exists())
+
+    def test_invalid_collage_limits_do_not_create_run(self):
+        for limits in ({"max_candidates": 0}, {"max_candidates": -1}, {"max_images": 0}):
+            with self.subTest(limits=limits), self.assertRaisesRegex(ValueError, "positive"):
+                collage(self.settings, self.runs, **limits)
+        self.assertFalse(self.runs.exists())
+
+    def test_cli_collage_limits_and_validation(self):
+        self.portraits(6)
+        args = ["collage", "--source", str(self.source), "--width", "192", "--height", "108",
+                "--output-dir", str(self.runs), "--max-candidates", "1", "--max-images", "3"]
+        with patch.dict(os.environ, {}, clear=True), redirect_stdout(StringIO()):
+            self.assertEqual(main(args), 0)
+        manifest = json.loads(next(self.runs.glob("*/manifest.json")).read_text())
+        self.assertEqual(manifest["limits"], {"max_candidates": 1, "max_images": 3})
+        self.assertEqual(len(manifest["candidates"]), 1)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            main(["collage", "--max-candidates", "0"])
+        self.assertEqual(error.exception.code, 2)
 
     def test_report_escapes_filenames(self):
         self.image("<script>.png", (192, 108))

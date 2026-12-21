@@ -42,6 +42,13 @@ def source_previews(sources: list[dict]) -> str:
 
 
 def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
+    limits_note = ""
+    if "limits" in manifest:
+        limits = manifest["limits"]
+        limits_note = (f'<p>Batch limits: at most {limits["max_candidates"]} wallpapers '
+                       f'from at most {limits["max_images"]} source images examined. '
+                       'This report may cover only part of the collection. '
+                       'Files outside this batch are not listed as skipped.</p>')
     sections = []
     for candidate in manifest["candidates"]:
         output = candidate["output"]["path"]
@@ -65,5 +72,5 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
             'Use the candidate IDs below to approve collages with the finalize command. '
             'This report does not approve or delete anything. '
             'After finalization, see finalize.json in this run directory for destination and archive roots.</p>'
-            + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')
+            + limits_note + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')
     (run / "report.html").write_text(body)

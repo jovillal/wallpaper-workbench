@@ -46,6 +46,16 @@ Override your usual source or destination for a run:
 .venv/bin/wallpaper-workbench collage
 ```
 
+By default, a run generates at most **10 wallpapers** and examines at most **100 source images**. For a small first batch on a slower computer:
+
+```sh
+.venv/bin/wallpaper-workbench collage --max-candidates 3 --max-images 30
+```
+
+`--max-candidates` stops generation once enough wallpapers exist. `--max-images` caps source inspection, including unsuitable and unreadable images, so a run does not decode the entire collection first. Both must be positive integers and can be increased for larger batches. The folder's filenames are still listed and sorted; pixel decoding and hashing are limited to the input batch, and processing is sequential.
+
+Reports and manifests record the limits. Files outside the batch are not listed as skipped. A small batch can produce fewer wallpapers, or none, if its images do not form suitable groups. Batches always begin with the same sorted files; these limits do not provide pagination or automatically skip images used in previous runs.
+
 Portrait images are grouped automatically, two to four at a time, scaled to a common height, and placed side by side. A centered crop makes each generated JPEG exactly 1920×1080, within the allowed crop fraction. Original files stay untouched, and no source is reused within a run.
 
 Open the printed `report.html` in your browser. Each candidate has an ID such as `c0001`, a wallpaper preview, source thumbnails, and source paths. The paired `manifest.json` records hashes, dimensions, and layout details. Keep the entire run directory until finalization.
@@ -80,6 +90,7 @@ Reports embed thumbnails, so previews survive moves. Original file links can bec
 - `--width`, `--height`, and `--max-crop` override generation defaults. For example, `--max-crop 0.05` allows 5% discarded area.
 - `--allow-upscale` permits enlarging small images.
 - `--output-dir DIRECTORY` changes the run/report location for selection and collage commands.
+- Collage accepts `--max-candidates` (default 10) and `--max-images` (default 100) for bounded batches.
 - `--config FILE` explicitly selects a dotenv file.
 - Add `--help` after any command for its options.
 
