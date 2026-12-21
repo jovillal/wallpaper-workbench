@@ -69,7 +69,7 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
             '</style><h1>Wallpaper review</h1>'
             f'<p>Run <code>{escape(manifest["run_id"])}</code>; '
             f'{len(manifest["candidates"])} candidates. '
-            'Use the candidate IDs below to approve collages with the finalize command. '
+            'Use the candidate IDs below with finalize --candidate, or approve this entire run with finalize --all. '
             'This report does not approve or delete anything. '
             'After finalization, see finalize.json in this run directory for destination and archive roots.</p>'
             + limits_note + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')

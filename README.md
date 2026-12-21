@@ -78,6 +78,15 @@ Then apply it:
 .venv/bin/wallpaper-workbench finalize data/runs/RUN_ID/manifest.json --candidate c0001 c0002 --apply
 ```
 
+To approve every candidate in this run, use `--all` (also accepted as `-all`) instead of listing IDs. Preview first, then apply:
+
+```sh
+.venv/bin/wallpaper-workbench finalize data/runs/RUN_ID/manifest.json --all
+.venv/bin/wallpaper-workbench finalize data/runs/RUN_ID/manifest.json --all --apply
+```
+
+Exactly one of `--candidate` or `--all` is required. `--all` applies only to the specified manifest, and an empty run produces an empty plan. It preserves all verification, archiving, and interrupted-run recovery behavior. You can use it after partially finalizing a run; completed candidates are verified and remaining candidates are processed.
+
 This moves approved wallpapers into `data/wallpapers/RUN_ID/` and their originals into `data/archive/RUN_ID/`. Unapproved candidates and their sources stay in place. All selected files are verified before changes begin; missing or modified images stop the operation. Source, run, wallpaper destination, and archive directories must not overlap.
 
 Use `--destination DIRECTORY` and `--archive DIRECTORY` to choose other locations. Permanent deletion is optional and requires both `--delete-sources` and `--apply`; the default is always archiving.

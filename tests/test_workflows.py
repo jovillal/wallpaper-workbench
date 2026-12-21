@@ -276,6 +276,70 @@ class WorkspaceTest(unittest.TestCase):
             self.assertEqual(file_hash(Path(source["archive"])), source["sha256"])
         self.finish(run, apply=True)
 
+    def test_cli_finalize_all_dry_run_apply_and_repeat(self):
+        self.portraits(6)
+        run = collage(self.settings, self.runs)
+        args = ["finalize", str(run / "manifest.json"), "--source", str(self.source),
+                "--destination", str(self.destination), "--archive", str(self.archive), "--all"]
+        with patch.dict(os.environ, {}, clear=True), redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(args), 0)
+        plan = json.loads(output.getvalue())
+        self.assertFalse(plan["applied"])
+        self.assertEqual([item["id"] for item in plan["plan"]], ["c0001", "c0002"])
+        self.assertEqual(len(list(self.source.iterdir())), 6)
+        self.assertFalse(self.destination.exists())
+        self.assertFalse((run / "finalize.json").exists())
+        with patch.dict(os.environ, {}, clear=True), redirect_stdout(StringIO()):
+            self.assertEqual(main(args + ["--apply"]), 0)
+            self.assertEqual(main(args + ["--apply"]), 0)
+        self.assertFalse(any(self.source.iterdir()))
+        for item in plan["plan"]:
+            self.assertTrue(Path(item["wallpaper"]).is_file())
+            for source in item["sources"]:
+                self.assertEqual(file_hash(Path(source["archive"])), source["sha256"])
+
+    def test_finalize_all_after_partial_finalization(self):
+        self.portraits(6)
+        run = collage(self.settings, self.runs)
+        self.finish(run, apply=True)
+        plan = finalize(self.settings, run / "manifest.json", None, self.destination, self.archive,
+                        all_candidates=True, apply=True)
+        self.assertEqual(len(plan), 2)
+        self.assertFalse(any(self.source.iterdir()))
+
+    def test_finalize_all_validates_every_candidate_before_mutating(self):
+        self.portraits(6)
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        Path(manifest["candidates"][-1]["sources"][-1]["path"]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Missing or changed"):
+            finalize(self.settings, run / "manifest.json", None, self.destination, self.archive,
+                     all_candidates=True, apply=True)
+        self.assertFalse(self.destination.exists())
+        self.assertFalse((run / "finalize.json").exists())
+        self.assertEqual(len(list(self.source.iterdir())), 6)
+
+    def test_finalize_all_empty_manifest_is_noop(self):
+        run = collage(self.settings, self.runs)
+        self.assertEqual(finalize(self.settings, run / "manifest.json", None, self.destination, self.archive,
+                                  all_candidates=True, apply=True), [])
+        self.assertFalse(self.destination.exists())
+        self.assertFalse(self.archive.exists())
+        self.assertFalse((run / "finalize.json").exists())
+
+    def test_cli_finalize_requires_exactly_one_approval_option(self):
+        for options in ([], ["--all", "--candidate", "c0001"]):
+            with self.subTest(options=options), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+                main(["finalize", "unused.json", *options])
+            self.assertEqual(error.exception.code, 2)
+
+    def test_cli_finalize_single_dash_all_alias(self):
+        run, _ = self.generate()
+        with patch.dict(os.environ, {}, clear=True), redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(["finalize", str(run / "manifest.json"), "--source", str(self.source),
+                                   "--destination", str(self.destination), "--archive", str(self.archive), "-all"]), 0)
+        self.assertEqual(len(json.loads(output.getvalue())["plan"]), 1)
+
     def test_finalize_delete_is_explicit(self):
         run, _ = self.generate()
         plan = self.finish(run, delete_sources=True, apply=True)

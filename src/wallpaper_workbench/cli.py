@@ -42,7 +42,10 @@ def parser() -> argparse.ArgumentParser:
                           help=f"Maximum source images to examine, including unsuitable/unreadable files (default: {DEFAULT_MAX_IMAGES})")
     finish = commands.add_parser("finalize", parents=[common], help="Move approved collages and archive their sources")
     finish.add_argument("manifest", type=Path)
-    finish.add_argument("--candidate", nargs="+", required=True, help="Approved IDs from the HTML report")
+    approval = finish.add_mutually_exclusive_group(required=True)
+    approval.add_argument("--candidate", nargs="+", help="Approved IDs from the HTML report")
+    approval.add_argument("--all", "-all", dest="all_candidates", action="store_true",
+                          help="Approve every candidate in this manifest")
     finish.add_argument("--destination", type=Path, default=Path("data/wallpapers"))
     finish.add_argument("--archive", type=Path, default=Path("data/archive"))
     finish.add_argument("--delete-sources", action="store_true", help="Permanently delete sources instead of archiving")
@@ -60,7 +63,7 @@ def main(argv=None) -> int:
             run = collage(settings, args.output_dir, max_candidates=args.max_candidates, max_images=args.max_images)
         else:
             plan = finalize(settings, args.manifest, args.candidate, args.destination, args.archive,
-                            apply=args.apply, delete_sources=args.delete_sources)
+                            apply=args.apply, delete_sources=args.delete_sources, all_candidates=args.all_candidates)
             print(json.dumps({"applied": args.apply, "plan": plan}, indent=2))
             return 0
         print(f"Manifest: {run / 'manifest.json'}")

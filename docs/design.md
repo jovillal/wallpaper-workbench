@@ -22,7 +22,7 @@ The run directory contains generated JPEGs, an HTML contact sheet with embedded 
 
 New JPEG filenames are `RUN_ID_cNNNN.jpg`, using the full UUID run ID and sequential candidate ID. Finalization preserves that filename. Validation accepts only the exact filename for the manifest's run and candidate, or the legacy `cNNNN.jpg` form. Legacy names are preserved so existing manifests and finalization journals continue to work without migration.
 
-Candidate approval is explicit: pass IDs from the report to `finalize --candidate`. No candidate is approved automatically.
+Candidate approval is explicit: pass IDs from the report to `finalize --candidate`, or use `finalize --all` to approve all candidates in the specified manifest. These options are mutually exclusive and one is required. An empty manifest with `--all` yields an empty plan without creating a finalization journal or changing files. Expanding the full candidate list happens under the manifest lock, after schema and path validation. No candidate is approved automatically.
 
 ## Finalization and recovery
 

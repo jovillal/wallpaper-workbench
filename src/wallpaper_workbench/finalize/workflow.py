@@ -62,8 +62,8 @@ def load_candidates(manifest: dict, run: Path, source_root: Path) -> dict:
     return candidates
 
 
-def finalize(settings, manifest_path: Path, approved: list[str], destination: Path,
-             archive: Path, *, apply=False, delete_sources=False) -> list[dict]:
+def finalize(settings, manifest_path: Path, approved: list[str] | None, destination: Path,
+             archive: Path, *, apply=False, delete_sources=False, all_candidates=False) -> list[dict]:
     manifest_path = manifest_path.expanduser().resolve()
     destination, archive = destination.expanduser().resolve(), archive.expanduser().resolve()
     # Keep the journal and generated wallpapers distinct from collection storage.
@@ -73,10 +73,16 @@ def finalize(settings, manifest_path: Path, approved: list[str], destination: Pa
         for second in roots[index + 1:]:
             if first.is_relative_to(second) or second.is_relative_to(first):
                 raise ValueError("Source, run, destination, and archive directories must not overlap")
-    if not approved or len(approved) != len(set(approved)):
-        raise ValueError("Supply distinct candidate IDs with --candidate")
+    if all_candidates and approved is not None:
+        raise ValueError("Use either --all or --candidate, not both")
+    if not all_candidates and (not approved or len(approved) != len(set(approved))):
+        raise ValueError("Supply distinct candidate IDs with --candidate or approve the run with --all")
     with locked_manifest(manifest_path) as manifest:
         candidates = load_candidates(manifest, run, settings.source)
+        if all_candidates:
+            approved = list(candidates)
+            if not approved:
+                return []
         if set(approved) - candidates.keys():
             raise ValueError("Unknown candidate ID; use IDs from report.html")
         journal_path = checked_path(str(run / "finalize.json"), run)
