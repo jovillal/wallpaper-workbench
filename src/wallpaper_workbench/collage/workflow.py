@@ -98,7 +98,7 @@ def collage(settings, output: Path, *, max_candidates: int = DEFAULT_MAX_CANDIDA
             manifest["skipped"].extend({"path": image["path"], "reason": "No compatible group in bounded search"} for image in group)
             continue
         candidate_id = f'c{len(manifest["candidates"]) + 1:04d}'
-        path = run / "wallpapers" / f"{candidate_id}.jpg"
+        path = run / "wallpapers" / f'{manifest["run_id"]}_{candidate_id}.jpg'
         render(group, geometry, settings, path)
         record = {"id": candidate_id, "sources": group, "output": inspect(path),
                   "crop_fraction": geometry[2], "status": "generated",

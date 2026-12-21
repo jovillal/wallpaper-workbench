@@ -60,6 +60,8 @@ Portrait images are grouped automatically, two to four at a time, scaled to a co
 
 Open the printed `report.html` in your browser. Each candidate has an ID such as `c0001`, a wallpaper preview, source thumbnails, and source paths. The paired `manifest.json` records hashes, dimensions, and layout details. Keep the entire run directory until finalization.
 
+Wallpaper filenames include the full random run ID and candidate number: `RUN_ID_c0001.jpg`, `RUN_ID_c0002.jpg`, and so on. Candidate IDs remain short for approval commands. Filenames stay the same during finalization, so wallpapers from different runs can also be collected in a single directory without repeating names. Existing reports using the older `c0001.jpg` names remain supported and retain their original filenames.
+
 Grouping is deterministic and searches at most 18 companions per anchor image. It favors low crop amounts, but does not guarantee globally optimal grouping or aesthetic matches. Unmatched, too-small, and unreadable images are listed in the report. Generating another run may reuse sources from previous runs; finalize approved images before generating the next batch if you want to avoid that.
 
 ## 3. Finalize approved collages

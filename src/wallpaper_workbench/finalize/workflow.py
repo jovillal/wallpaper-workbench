@@ -46,8 +46,12 @@ def load_candidates(manifest: dict, run: Path, source_root: Path) -> dict:
                     or not isinstance(info.get("sha256"), str)
                     or not re.fullmatch(r"[0-9a-f]{64}", info["sha256"])):
                 raise ValueError("Invalid image path or SHA-256 record")
-        expected = run / "wallpapers" / f"{candidate_id}.jpg"
-        if checked_path(record["output"]["path"], run) != expected:
+        expected = {
+            run / "wallpapers" / f'{manifest["run_id"]}_{candidate_id}.jpg',
+            # Keep existing manifests and their finalization journals usable.
+            run / "wallpapers" / f"{candidate_id}.jpg",
+        }
+        if checked_path(record["output"]["path"], run) not in expected:
             raise ValueError("Wallpaper path must match the candidate in this run")
         for source in sources:
             path = checked_path(source["path"], source_root)
@@ -92,7 +96,7 @@ def finalize(settings, manifest_path: Path, approved: list[str], destination: Pa
             record = candidates[candidate_id]
             output = record["output"]
             original = Path(output["path"])
-            target = checked_path(str(destination / manifest["run_id"] / f"{candidate_id}.jpg"), destination)
+            target = checked_path(str(destination / manifest["run_id"] / original.name), destination)
             actions = journal["actions"].get(candidate_id, {})
             if actions.get("output"):
                 if target.exists() or target.is_symlink() or not original.exists():

@@ -20,6 +20,8 @@ Manifests record the batch limits, and reports explain that unexamined or unused
 
 The run directory contains generated JPEGs, an HTML contact sheet with embedded previews, and a version 1 JSON manifest. The manifest records run and candidate IDs, paths, source and output dimensions, source sizes, SHA-256 hashes, layout, crop allowance, and generation settings. It contains personal metadata and belongs outside Git.
 
+New JPEG filenames are `RUN_ID_cNNNN.jpg`, using the full UUID run ID and sequential candidate ID. Finalization preserves that filename. Validation accepts only the exact filename for the manifest's run and candidate, or the legacy `cNNNN.jpg` form. Legacy names are preserved so existing manifests and finalization journals continue to work without migration.
+
 Candidate approval is explicit: pass IDs from the report to `finalize --candidate`. No candidate is approved automatically.
 
 ## Finalization and recovery

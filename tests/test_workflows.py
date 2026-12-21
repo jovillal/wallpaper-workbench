@@ -127,6 +127,50 @@ class WorkspaceTest(unittest.TestCase):
             self.assertIn(source["path"], (run / "report.html").read_text())
         self.assertIn("data:image/jpeg;base64,", (run / "report.html").read_text())
 
+    def test_wallpaper_filenames_are_unique_across_runs_and_within_each_run(self):
+        self.portraits(6)
+        names = []
+        for _ in range(2):
+            run = collage(self.settings, self.runs)
+            manifest = json.loads((run / "manifest.json").read_text())
+            self.assertEqual([record["id"] for record in manifest["candidates"]], ["c0001", "c0002"])
+            for record in manifest["candidates"]:
+                name = Path(record["output"]["path"]).name
+                self.assertEqual(name, f'{manifest["run_id"]}_{record["id"]}.jpg')
+                self.assertIn(name, (run / "report.html").read_text())
+                names.append(name)
+        self.assertEqual(len(set(names)), 4)
+
+    def test_finalize_preserves_unique_wallpaper_filename(self):
+        run, manifest = self.generate()
+        output = Path(manifest["candidates"][0]["output"]["path"])
+        plan = self.finish(run, apply=True)
+        self.assertEqual(Path(plan[0]["wallpaper"]).name, output.name)
+        self.assertTrue(Path(plan[0]["wallpaper"]).is_file())
+        self.finish(run, apply=True)
+
+    def test_legacy_wallpaper_names_and_journals_remain_usable(self):
+        run, manifest = self.generate()
+        record = manifest["candidates"][0]
+        old_path = Path(record["output"]["path"])
+        legacy_path = old_path.with_name("c0001.jpg")
+        old_path.rename(legacy_path)
+        record["output"]["path"] = str(legacy_path)
+        write_json(run / "manifest.json", manifest)
+        plan = self.finish(run, apply=True)
+        self.assertEqual(Path(plan[0]["wallpaper"]).name, "c0001.jpg")
+        self.assertTrue(Path(plan[0]["wallpaper"]).is_file())
+        self.finish(run, apply=True)
+
+    def test_wallpaper_filename_cannot_claim_another_run(self):
+        run, manifest = self.generate()
+        output = manifest["candidates"][0]["output"]
+        output["path"] = str(Path(output["path"]).with_name("other-run_c0001.jpg"))
+        write_json(run / "manifest.json", manifest)
+        with self.assertRaisesRegex(ValueError, "must match the candidate"):
+            self.finish(run, apply=True)
+        self.assertEqual(len(list(self.source.iterdir())), 3)
+
     def test_default_output_is_full_hd(self):
         for index in range(3):
             self.image(f"large{index}.png", (800, 1350))
