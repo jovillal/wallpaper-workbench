@@ -8,6 +8,8 @@ Use a local Python command-line application with three commands and shared image
 
 Every operation that changes files should support a dry run. Never overwrite a destination silently. Read image dimensions after applying EXIF orientation. Report unreadable or unsupported files without silently treating them as processed.
 
+Machine-specific defaults belong in an ignored `.env`, with generic keys documented in `.env.example`. Command-line arguments override local settings. Scan only the source directory itself by default; subfolder scanning must be explicitly enabled. See [the configuration contract](configuration.md).
+
 ## Select
 
 Scan a user-supplied source folder. Evaluate displayed dimensions, a minimum resolution, and proximity to the target ratio. Landscape orientation alone is insufficient: a tiny landscape image or an extremely wide panorama may be unsuitable.
@@ -42,7 +44,7 @@ Default to moving sources into a recoverable archive. Provide permanent deletion
 - Target resolution and minimum acceptable source resolution.
 - Maximum tolerated crop for selection and collage output.
 - Exact 16:9 output versus approximate ratios; cropping versus padding.
-- Supported image formats, recursion, and animated-image handling.
+- Supported image formats and animated-image handling.
 - Whether portrait grouping should be automatic, random, or manually selected.
 - Whether a source may appear in multiple candidate collages.
 - Source archive location, retention, and permanent-deletion behavior.

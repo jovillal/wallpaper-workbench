@@ -29,6 +29,12 @@ pyproject.toml          # Python package configuration
 
 Original collections can remain anywhere on disk; `data/` is optional. Keep personal images and generated reports outside version control.
 
+## Local configuration
+
+Copy [.env.example](.env.example) to `.env` and set your source directory there. `.env` stays out of Git; the example contains no personal paths or secrets. Subfolder scanning defaults to off.
+
+The planned configuration order is command-line options, environment variables, local `.env`, then application defaults. This keeps your usual folder convenient while allowing a different folder for any run. See [configuration details](docs/configuration.md). Runtime configuration loading will arrive with the first image command.
+
 ## Development
 
 Requires Python 3.11 or newer.
