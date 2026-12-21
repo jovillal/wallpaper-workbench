@@ -1,54 +1,108 @@
 # Wallpaper Workbench
 
-Local utilities for turning an image collection into desktop wallpapers.
+Local command-line utilities for selecting desktop backgrounds, building side-by-side collages, and archiving their source images after review.
 
-**Status:** project skeleton and design only. Image utilities are not implemented yet.
+Defaults: **1920×1080**, **at most 10% cropped image area**, **no subfolders**, and **no upscaling**. Image proportions are preserved. No cloud services or API keys are needed.
 
-## Planned workflow
+## Setup
 
-1. **Select:** identify sufficiently large landscape images close to a target aspect ratio, preview the proposed moves, then move selected images to a wallpaper folder.
-2. **Collage:** combine portrait images side by side, preserving proportions. Produce candidate wallpapers and a JSON manifest plus an HTML report showing the output alongside its named source images.
-3. **Finalize:** consume the reviewed manifest, verify the outputs and sources, move approved wallpapers to their destination, and archive their source images. Permanent deletion will be an explicit option.
-
-The default target is 16:9. Size thresholds, ratio tolerance, output resolution, crop policy, and source reuse are still design choices; see [the design notes](docs/design.md).
-
-## Project layout
-
-```text
-src/wallpaper_workbench/
-    __init__.py
-    selection/          # Wallpaper eligibility and selection
-    collage/            # Grouping, layout, and image generation
-    finalize/           # Verified output moves and source cleanup
-    shared/             # Image metadata, file operations, and manifests
-docs/design.md          # Proposed behavior and open decisions
-tests/                  # Future behavior and integration tests
-data/                   # Optional local working files; ignored by Git
-pyproject.toml          # Python package configuration
-```
-
-Original collections can remain anywhere on disk; `data/` is optional. Keep personal images and generated reports outside version control.
-
-## Local configuration
-
-Copy [.env.example](.env.example) to `.env` and set your source directory there. `.env` stays out of Git; the example contains no personal paths or secrets. Subfolder scanning defaults to off.
-
-The planned configuration order is command-line options, environment variables, local `.env`, then application defaults. This keeps your usual folder convenient while allowing a different folder for any run. See [configuration details](docs/configuration.md). Runtime configuration loading will arrive with the first image command.
-
-## Development
-
-Requires Python 3.11 or newer.
+Requires Python 3.11+ and Pillow. From the project directory:
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
+cp .env.example .env
 ```
 
-There are no runnable commands or image-processing dependencies yet. Pillow is the proposed image library; dependencies and command entry points will be added with the implementation.
+If `.env` already exists, keep it. Set `WALLPAPER_SOURCE_DIR` inside it. Personal paths and credentials belong in this ignored file, never in source code. See [configuration](docs/configuration.md) for precedence and available settings.
 
-## Implementation order
+## 1. Select existing wallpapers
 
-1. Agree on selection thresholds and build a read-only inventory/dry run.
-2. Implement selection and collision-safe moves.
-3. Implement collage grouping, rendering, and review reports.
-4. Implement manifest verification, finalization, and recovery behavior.
+Generate a report without moving images:
+
+```sh
+.venv/bin/wallpaper-workbench select
+```
+
+The command prints the HTML report and JSON manifest paths. Eligible images are landscape, close enough to 16:9, and large enough to cover the target screen. Selection leaves the originals unedited; the crop percentage describes what displaying them full-screen would discard.
+
+To scan and move eligible originals to `data/wallpapers/`:
+
+```sh
+.venv/bin/wallpaper-workbench select --apply
+```
+
+Each invocation creates a new run and scans again. `--apply` uses that invocation's settings and moves all eligible images; it does not apply a previous report. Destination names include a run ID to avoid collisions. A move verifies the copied bytes before removing the original.
+
+Override your usual source or destination for a run:
+
+```sh
+.venv/bin/wallpaper-workbench select --source /path/to/other/images --destination /path/to/wallpapers
+```
+
+## 2. Generate collage candidates
+
+```sh
+.venv/bin/wallpaper-workbench collage
+```
+
+Portrait images are grouped automatically, two to four at a time, scaled to a common height, and placed side by side. A centered crop makes each generated JPEG exactly 1920×1080, within the allowed crop fraction. Original files stay untouched, and no source is reused within a run.
+
+Open the printed `report.html` in your browser. Each candidate has an ID such as `c0001`, a wallpaper preview, source thumbnails, and source paths. The paired `manifest.json` records hashes, dimensions, and layout details. Keep the entire run directory until finalization.
+
+Grouping is deterministic and searches at most 18 companions per anchor image. It favors low crop amounts, but does not guarantee globally optimal grouping or aesthetic matches. Unmatched, too-small, and unreadable images are listed in the report. Generating another run may reuse sources from previous runs; finalize approved images before generating the next batch if you want to avoid that.
+
+## 3. Finalize approved collages
+
+Replace `RUN_ID` with the directory printed by the collage command. Preview the plan for the IDs you approve:
+
+```sh
+.venv/bin/wallpaper-workbench finalize data/runs/RUN_ID/manifest.json --candidate c0001 c0002
+```
+
+Then apply it:
+
+```sh
+.venv/bin/wallpaper-workbench finalize data/runs/RUN_ID/manifest.json --candidate c0001 c0002 --apply
+```
+
+This moves approved wallpapers into `data/wallpapers/RUN_ID/` and their originals into `data/archive/RUN_ID/`. Unapproved candidates and their sources stay in place. All selected files are verified before changes begin; missing or modified images stop the operation. Source, run, wallpaper destination, and archive directories must not overlap.
+
+Use `--destination DIRECTORY` and `--archive DIRECTORY` to choose other locations. Permanent deletion is optional and requires both `--delete-sources` and `--apply`; the default is always archiving.
+
+An action journal, `finalize.json`, supports repeating or resuming the same command. Keep the manifest, destination, archive, and deletion mode unchanged when resuming. Completed actions are verified rather than repeated. If a process is forcibly killed during a copy, a partial destination may remain; the next run refuses it. Preserve the intact source, inspect the partial destination, and remove only the incomplete copy before retrying.
+
+Reports embed thumbnails, so previews survive moves. Original file links can become stale after finalization; the command prints final paths and `finalize.json` records destination and archive roots.
+
+## Options and supported formats
+
+- `--recursive` includes subfolders; `--no-recursive` explicitly disables it.
+- `--width`, `--height`, and `--max-crop` override generation defaults. For example, `--max-crop 0.05` allows 5% discarded area.
+- `--allow-upscale` permits enlarging small images.
+- `--output-dir DIRECTORY` changes the run/report location for selection and collage commands.
+- `--config FILE` explicitly selects a dotenv file.
+- Add `--help` after any command for its options.
+
+Supported extensions: JPEG, PNG, WebP, BMP, TIFF, GIF, and AVIF, subject to Pillow's installed format support. Animated and multipage files are reported and skipped. HEIC is not currently supported. EXIF orientation is respected; transparency is flattened onto white for collages. Symlinks are not scanned.
+
+## Project and verification
+
+```text
+src/wallpaper_workbench/
+    cli.py              # Command-line entry point
+    selection/          # Wallpaper eligibility and moves
+    collage/            # Grouping and rendering
+    finalize/           # Verified, journaled cleanup
+    shared/             # Configuration, image metadata, files, reports
+tests/                  # Synthetic images in temporary directories
+docs/                   # Design and configuration
+data/                   # Ignored local working files
+```
+
+Run the behavior and integration tests:
+
+```sh
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Personal images, reports, manifests, and journals must remain outside version control. Default output directories and `.env` are ignored. See [design notes](docs/design.md) for implementation details and current limitations.

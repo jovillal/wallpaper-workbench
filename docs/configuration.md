@@ -1,6 +1,6 @@
 # Configuration
 
-Configuration contract for the upcoming CLI. The settings below are documented and the example file is provided; the runtime loader will be implemented with the first command.
+The CLI reads configuration locally. No keys or cloud services are needed for image processing.
 
 ## Local setup
 
@@ -9,9 +9,12 @@ Copy `.env.example` to `.env` in the project root and set `WALLPAPER_SOURCE_DIR`
 ```dotenv
 WALLPAPER_SOURCE_DIR=/path/to/your/images
 WALLPAPER_RECURSIVE=false
+WALLPAPER_WIDTH=1920
+WALLPAPER_HEIGHT=1080
+WALLPAPER_MAX_CROP=0.10
 ```
 
-Paths containing spaces may be enclosed in quotes. The loader should parse dotenv values as data, without executing shell commands or expanding variable references. Do not source the file in a shell.
+Enclose paths containing spaces or `#` characters in quotes. Dotenv values are parsed as data, without executing shell commands or expanding variable references. Do not source the file in a shell. The supported format is one `KEY=value` per line, with optional quotes and comments; shell `export` statements and multiline values are not supported.
 
 ## Settings
 
@@ -19,6 +22,9 @@ Paths containing spaces may be enclosed in quotes. The loader should parse doten
 | --- | --- | --- |
 | `WALLPAPER_SOURCE_DIR` | Source directory for image operations | Unset; require a configured path or command-line argument |
 | `WALLPAPER_RECURSIVE` | Whether to scan subfolders | `false` |
+| `WALLPAPER_WIDTH` | Output width in pixels | `1920` |
+| `WALLPAPER_HEIGHT` | Output height in pixels | `1080` |
+| `WALLPAPER_MAX_CROP` | Maximum fraction of image area cropped | `0.10` |
 
 Never fall back to scanning the current working directory if the source is missing or invalid. Report an actionable error instead. Check that the source exists and is a readable directory before scanning.
 
@@ -31,9 +37,11 @@ Resolve each setting in this order, taking the first explicitly supplied value:
 3. Explicitly selected `.env` file, or `.env` in the current working directory by default.
 4. Application default.
 
-An explicitly selected configuration file must exist. An absent default `.env` is allowed when the source is provided another way. Avoid searching parent directories for configuration or embedding a developer's checkout location in the package.
+An explicitly selected configuration file must exist. An absent default `.env` is allowed when the source is provided another way. Parent directories are not searched for configuration.
 
 Relative paths from a dotenv file resolve against that file's directory. Relative paths supplied through command-line options or process environment variables resolve against the working directory. Expand a leading `~`. Accept boolean values `true` and `false`, case-insensitively; reject other values rather than guessing.
+
+Generation commands expose `--source`, `--recursive` / `--no-recursive`, `--width`, `--height`, and `--max-crop` overrides. Upscaling is disabled unless `--allow-upscale` is passed. Paths for output runs, wallpapers, and archives are command-line options rather than environment settings; their defaults are `data/runs`, `data/wallpapers`, and `data/archive` relative to the working directory. All default output locations are ignored by Git.
 
 ## Public repository hygiene
 

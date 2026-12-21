@@ -1,54 +1,41 @@
-# Proposed design
+# Design
 
-This document captures the starting proposal, not implemented behavior or a finalized specification.
+Three local commands share orientation-aware image handling, file hashes, and versioned manifests. The default target is 1920×1080 with up to 10% discarded image area, no source upscaling, and no subfolder scanning.
 
-## Shared approach
+## Selection
 
-Use a local Python command-line application with three commands and shared image/manifest handling. Start with a CLI; add a visual interface only if reviewing HTML reports is insufficient.
+Suitability is measured by the fraction of image area that a centered crop to the target ratio would discard. Sources must be landscape and large enough to cover the target dimensions without enlargement. Selection moves original files unchanged; it does not render cropped copies.
 
-Every operation that changes files should support a dry run. Never overwrite a destination silently. Read image dimensions after applying EXIF orientation. Report unreadable or unsupported files without silently treating them as processed.
-
-Machine-specific defaults belong in an ignored `.env`, with generic keys documented in `.env.example`. Command-line arguments override local settings. Scan only the source directory itself by default; subfolder scanning must be explicitly enabled. See [the configuration contract](configuration.md).
-
-## Select
-
-Scan a user-supplied source folder. Evaluate displayed dimensions, a minimum resolution, and proximity to the target ratio. Landscape orientation alone is insufficient: a tiny landscape image or an extremely wide panorama may be unsuitable.
-
-Measure suitability using the fraction of the image that would be discarded by a centered crop to the target ratio. Preserve proportions; do not stretch images. Make the permitted crop fraction and minimum dimensions configurable.
-
-Preview proposed source-to-destination moves before applying them. Exclude destination folders from recursive scans and handle filename collisions explicitly.
+Report-only is the default. Applying selection starts a fresh scan and moves every eligible image for that invocation. The selection manifest records planned, moving, and moved status. Selection does not consume a previous report or provide automatic interrupted-run recovery; a partial run retains its recorded actions for inspection.
 
 ## Collage
 
-Normalize each candidate image to a common height while preserving proportions. At that height, each image contributes a width proportional to its width/height ratio. Choose small groups whose combined ratio approaches the target; three portraits are a useful example, not a fixed requirement.
+The grouping algorithm considers an anchor and up to 18 subsequent portrait candidates, testing groups of two to four images. It minimizes discarded area, then group size, with stable path ordering as a tie-breaker. This bounds search cost but can leave images unmatched even when a different ordering could use them.
 
-Render images directly side by side. No blended borders are needed. Optionally crop a small amount or add padding to achieve an exact requested resolution. Record the selected policy and transformations in the report. Avoid upscaling by default.
+Each source is resized to the common height needed to cover the requested screen. The resulting canvas is center-cropped to exact dimensions without stretching or blended borders. Integer layout geometry determines the recorded crop fraction. No source is reused in a run. A source can appear in another run until it is archived or deleted.
 
-Generate two linked artifacts:
+The run directory contains generated JPEGs, an HTML contact sheet with embedded previews, and a version 1 JSON manifest. The manifest records run and candidate IDs, paths, source and output dimensions, source sizes, SHA-256 hashes, layout, crop allowance, and generation settings. It contains personal metadata and belongs outside Git.
 
-- A versioned JSON manifest for programmatic processing.
-- An HTML contact sheet with candidate IDs, wallpaper previews, source thumbnails, and source paths for review.
+Candidate approval is explicit: pass IDs from the report to `finalize --candidate`. No candidate is approved automatically.
 
-Proposed manifest fields include run ID, candidate ID, source paths, source file sizes and SHA-256 hashes, displayed dimensions, output path and hash, output dimensions, layout transformations, and approval status. Hashes detect accidental file changes between generation and cleanup. A report containing paths alone is insufficient for reliable deletion.
+## Finalization and recovery
 
-Keep review artifacts local because they contain filenames and potentially personal thumbnails. Finalization should accept explicitly approved candidate IDs. Define approval editing or selection UX during implementation.
+The manifest source root must match the explicitly configured source. Finalization rejects output path escapes, source path escapes, symlinks, shared sources, and overlapping source/run/destination/archive roots. It verifies the chosen outputs and sources before the first mutation. Expected hashes detect accidental changes; manifests are local records, not authenticated documents.
 
-## Finalize
+A nonblocking advisory lock prevents two finalizers from processing the same manifest concurrently. Keep collections and destination folders unchanged by other applications during an apply operation; the application does not lock arbitrary image files against outside writers.
 
-Before changing files, validate the manifest schema, allowed source/output roots, source hashes, output hashes, and image readability. An output must be durably present at its final destination before a source is archived or deleted. Check shared-source references so rejecting one collage does not cause another collage's sources to disappear unexpectedly.
+Before each action, persist intent in a separate atomic JSON journal. Move the wallpaper first by exclusive copy, fsync, hash verification, and source removal. Archive source images using the same process. Permanent source removal requires the explicit deletion option. Directory entries are fsynced before removing originals. Copies support movement between filesystems without overwriting a destination.
 
-Default to moving sources into a recoverable archive. Provide permanent deletion only through an explicit option. Record completed actions in a journal so interrupted or repeated runs can resume safely without overwriting unrelated files. Account for moves across filesystems and report partial failures.
+Repeated finalization verifies completed actions. Pending actions can resume after interruption before or after source removal. A mismatched manifest, changed destination settings, or corrupted copy blocks recovery. An uncatchable interruption during a copy may leave a partial destination; retry fails closed until that partial copy is inspected and removed. Caught copying errors remove the incomplete destination and preserve the source.
 
-## Decisions to settle before implementation
+The journal and manifests remain in the run folder. The original HTML report stays a generation snapshot; embedded thumbnails still display after moves, and the finalizer prints final paths.
 
-- Target resolution and minimum acceptable source resolution.
-- Maximum tolerated crop for selection and collage output.
-- Exact 16:9 output versus approximate ratios; cropping versus padding.
-- Supported image formats and animated-image handling.
-- Whether portrait grouping should be automatic, random, or manually selected.
-- Whether a source may appear in multiple candidate collages.
-- Source archive location, retention, and permanent-deletion behavior.
+The current implementation targets Linux/POSIX filesystems with advisory locking and directory fsync. A successful copy does not preserve all original filesystem timestamps or permissions. Archived file contents are preserved.
 
-## Verification plan
+## Configuration
 
-Use generated image fixtures in temporary directories. Cover EXIF orientation, ratio boundaries, small images, corrupt files, deterministic grouping, output geometry, manifest round trips, filename collisions, changed files, missing outputs, shared sources, and interrupted finalization. No personal collection is needed for automated tests.
+Machine-specific settings belong in an ignored `.env`, with generic keys in `.env.example`. Command-line options override process environment, then dotenv, then application defaults. See [configuration](configuration.md).
+
+## Verification
+
+Tests use generated images and temporary directories. Coverage includes configuration precedence, EXIF orientation, crop boundaries, minimum resolution, nonrecursive scanning, corrupt and animated images, deterministic grouping, output geometry, reports, exclusive copying, changed files, path containment, source reuse, explicit deletion, and interrupted finalization.

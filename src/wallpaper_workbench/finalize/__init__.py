@@ -1,1 +1,1 @@
-"""Planned manifest verification and file finalization workflow."""
+"""Manifest verification and file finalization workflow."""

@@ -1,3 +1,5 @@
 # Tests
 
-Add behavior tests alongside the implementation. Generate small fixture images in temporary directories and verify actual image dimensions and file effects. See [the verification plan](../docs/design.md#verification-plan).
+Run `.venv/bin/python -m unittest discover -s tests -v` from the project root after installation.
+
+Tests create synthetic images in temporary directories and verify image geometry, configuration, reports, and actual filesystem effects. They never use your configured collection. Interruption tests simulate failures before and after file moves to verify recovery behavior.

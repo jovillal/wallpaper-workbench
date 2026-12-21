@@ -1,1 +1,1 @@
-"""Planned portrait grouping, layout, and rendering workflow."""
+"""Portrait grouping, layout, and rendering workflow."""

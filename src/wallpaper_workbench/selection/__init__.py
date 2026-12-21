@@ -1,1 +1,1 @@
-"""Planned wallpaper eligibility checks and selection workflow."""
+"""Wallpaper eligibility checks and selection workflow."""

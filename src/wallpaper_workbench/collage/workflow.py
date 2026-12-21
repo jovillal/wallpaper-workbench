@@ -1,0 +1,104 @@
+"""Deterministic, bounded grouping and side-by-side wallpaper rendering."""
+
+from itertools import combinations
+import math
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+from ..shared.files import verify
+from ..shared.images import crop_fraction, inspect, open_rgb, scan
+from ..shared.reports import new_run, preview_image, save_manifest, source_previews, write_report
+
+
+def layout(group: list[dict], settings):
+    ratio = sum(image["width"] / image["height"] for image in group)
+    height = max(settings.height, math.ceil(settings.width / ratio))
+    widths = [max(1, round(image["width"] / image["height"] * height)) for image in group]
+    # Integer rounding must never leave the final canvas narrower than requested.
+    while sum(widths) < settings.width:
+        height += 1
+        widths = [max(1, round(image["width"] / image["height"] * height)) for image in group]
+    crop = crop_fraction(sum(widths), height, settings.width, settings.height)
+    if crop > settings.max_crop + 1e-9:
+        return None
+    if not settings.allow_upscale and any(height > image["height"] for image in group):
+        return None
+    if sum(widths) * height > 50_000_000:
+        return None
+    return height, widths, crop
+
+
+def groups(images: list[dict], settings):
+    remaining = sorted(images, key=lambda item: item["path"])
+    leftovers = []
+    while remaining:
+        anchor = remaining.pop(0)
+        # Bound the search for large collections: anchor plus up to 18 companions.
+        pool = remaining[:18]
+        best = None
+        for count in range(1, min(3, len(pool)) + 1):
+            for companions in combinations(pool, count):
+                group = [anchor, *companions]
+                geometry = layout(group, settings)
+                if geometry is not None:
+                    score = (geometry[2], len(group), tuple(item["path"] for item in group))
+                    if best is None or score < best[0]:
+                        best = score, group, geometry
+        if best is None:
+            leftovers.append(anchor)
+            continue
+        _, group, geometry = best
+        used = {item["path"] for item in group}
+        remaining = [item for item in remaining if item["path"] not in used]
+        yield group, geometry
+    if leftovers:
+        yield leftovers, None
+
+
+def render(group, geometry, settings, output: Path) -> None:
+    height, widths, _ = geometry
+    with Image.new("RGB", (sum(widths), height)) as canvas:
+        offset = 0
+        for source, width in zip(group, widths):
+            path = Path(source["path"])
+            verify(path, source["sha256"])
+            with open_rgb(path) as original:
+                with original.resize((width, height), Image.Resampling.LANCZOS) as scaled:
+                    canvas.paste(scaled, (offset, 0))
+            verify(path, source["sha256"])
+            offset += width
+        with ImageOps.fit(canvas, (settings.width, settings.height), method=Image.Resampling.LANCZOS) as result:
+            with output.open("xb") as stream:
+                result.save(stream, "JPEG", quality=95, subsampling=0)
+
+
+def collage(settings, output: Path) -> Path:
+    run, manifest = new_run(output, settings, "collage")
+    images, manifest["errors"] = scan(settings.source, settings.recursive, (output.resolve(),))
+    portraits = []
+    for image in images:
+        if image["width"] < image["height"]:
+            portraits.append(image)
+        else:
+            manifest["skipped"].append({"path": image["path"], "reason": "Not portrait"})
+    previews = {}
+    (run / "wallpapers").mkdir()
+    save_manifest(run, manifest)
+    for group, geometry in groups(portraits, settings):
+        if geometry is None:
+            manifest["skipped"].extend({"path": image["path"], "reason": "No compatible group in bounded search"} for image in group)
+            continue
+        candidate_id = f'c{len(manifest["candidates"]) + 1:04d}'
+        path = run / "wallpapers" / f"{candidate_id}.jpg"
+        render(group, geometry, settings, path)
+        record = {"id": candidate_id, "sources": group, "output": inspect(path),
+                  "crop_fraction": geometry[2], "status": "generated",
+                  "layout": {"height": geometry[0], "widths": geometry[1], "policy": "center-crop"}}
+        previews[candidate_id] = ('<h3>Wallpaper</h3>' + preview_image(path, candidate_id)
+                                  + '<h3>Sources</h3>' + source_previews(group))
+        manifest["candidates"].append(record)
+        save_manifest(run, manifest)
+    save_manifest(run, manifest)
+    write_report(run, manifest, previews)
+    return run

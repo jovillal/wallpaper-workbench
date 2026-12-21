@@ -1,1 +1,1 @@
-"""Planned shared image, filesystem, and manifest handling."""
+"""Shared image, filesystem, configuration, and manifest handling."""
