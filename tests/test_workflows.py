@@ -188,6 +188,67 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(len(records), 2)
         self.assertEqual(len(set(paths)), 6)
 
+    def test_landscape_and_portrait_are_downsized_without_rotation(self):
+        landscape = self.image("a-landscape.png", (240, 216), "red")
+        portrait = self.image("b-portrait.png", (144, 216), "green")
+        for path, bottom in ((landscape, "blue"), (portrait, "yellow")):
+            with Image.open(path) as image:
+                image.paste(bottom, (0, image.height // 2, image.width, image.height))
+                image.save(path)
+        hashes = {path: file_hash(path) for path in (landscape, portrait)}
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 1)
+        record = manifest["candidates"][0]
+        self.assertEqual(record["layout"]["height"], 108)
+        self.assertEqual(record["layout"]["widths"], [120, 72])
+        self.assertEqual(record["crop_fraction"], 0)
+        self.assertFalse(manifest["skipped"])
+        with Image.open(record["output"]["path"]) as output:
+            self.assertEqual(output.size, (192, 108))
+            red, blue = output.getpixel((30, 10)), output.getpixel((30, 98))
+            green, yellow = output.getpixel((170, 10)), output.getpixel((170, 98))
+            self.assertGreater(red[0], 240)
+            self.assertLess(red[2], 10)
+            self.assertGreater(blue[2], 240)
+            self.assertLess(blue[0], 10)
+            self.assertGreater(green[1], 110)
+            self.assertLess(green[0], 10)
+            self.assertGreater(yellow[0], 240)
+            self.assertGreater(yellow[1], 240)
+        self.assertEqual({path: file_hash(path) for path in (landscape, portrait)}, hashes)
+
+    def test_square_can_pair_with_portrait(self):
+        square = self.image("a-square.png", (216, 216))
+        portrait = self.image("b-portrait.png", (168, 216))
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 1)
+        record = manifest["candidates"][0]
+        self.assertEqual({source["path"] for source in record["sources"]}, {str(square), str(portrait)})
+        self.assertEqual(record["layout"]["widths"], [108, 84])
+        self.assertEqual(record["crop_fraction"], 0)
+
+    def test_nonportrait_combinations_still_respect_crop_limit(self):
+        self.image("a-square.png", (216, 216))
+        self.image("b-square.png", (216, 216))
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        # Two squares need 11.11% cropping, beyond the configured 10%.
+        self.assertFalse(manifest["candidates"])
+        self.assertEqual(len(manifest["skipped"]), 2)
+        for skipped in manifest["skipped"]:
+            self.assertIn("crop/resolution limits", skipped["reason"])
+            self.assertNotEqual(skipped["reason"], "Not portrait")
+
+    def test_mixed_orientations_still_reject_upscaling(self):
+        self.image("a-landscape.png", (60, 54))
+        self.image("b-portrait.png", (144, 216))
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertFalse(manifest["candidates"])
+        self.assertEqual(len(manifest["skipped"]), 2)
+
     def test_collage_limits_output_and_source_inspection(self):
         self.portraits(12)
         with patch("wallpaper_workbench.shared.images.inspect", wraps=inspect) as inspected:

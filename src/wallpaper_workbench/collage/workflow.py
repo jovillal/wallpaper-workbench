@@ -85,18 +85,12 @@ def collage(settings, output: Path, *, max_candidates: int = DEFAULT_MAX_CANDIDA
     run, manifest = new_run(output, settings, "collage")
     manifest["limits"] = {"max_candidates": max_candidates, "max_images": max_images}
     images, manifest["errors"] = scan(settings.source, settings.recursive, (output.resolve(),), max_images=max_images)
-    portraits = []
-    for image in images:
-        if image["width"] < image["height"]:
-            portraits.append(image)
-        else:
-            manifest["skipped"].append({"path": image["path"], "reason": "Not portrait"})
     previews = {}
     (run / "wallpapers").mkdir()
     save_manifest(run, manifest)
-    for group, geometry in groups(portraits, settings):
+    for group, geometry in groups(images, settings):
         if geometry is None:
-            manifest["skipped"].extend({"path": image["path"], "reason": "No compatible group in bounded search"} for image in group)
+            manifest["skipped"].extend({"path": image["path"], "reason": "No compatible group within crop/resolution limits in bounded search"} for image in group)
             continue
         candidate_id = f'c{len(manifest["candidates"]) + 1:04d}'
         path = run / "wallpapers" / f'{manifest["run_id"]}_{candidate_id}.jpg'

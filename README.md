@@ -56,7 +56,9 @@ By default, a run generates at most **10 wallpapers** and examines at most **100
 
 Reports and manifests record the limits. Files outside the batch are not listed as skipped. A small batch can produce fewer wallpapers, or none, if its images do not form suitable groups. Batches always begin with the same sorted files; these limits do not provide pagination or automatically skip images used in previous runs.
 
-Portrait images are grouped automatically, two to four at a time, scaled to a common height, and placed side by side. A centered crop makes each generated JPEG exactly 1920×1080, within the allowed crop fraction. Original files stay untouched, and no source is reused within a run.
+Portrait, square, and landscape images are considered together, grouped automatically two to four at a time, scaled proportionally to a common height, and placed side by side. Larger images may be downsized; upscaling remains disabled by default. No extra rotations are tried, and EXIF display orientation is respected. A centered crop makes each generated JPEG exactly 1920×1080, within the allowed crop fraction. Original files stay untouched, and no source is reused within a run.
+
+For example, a 2400×2160 landscape image and a 1440×2160 portrait image can both be downsized to height 1080, producing 1200×1080 and 720×1080 panels: exactly 1920×1080 with no cropping. An image's individual orientation is not a rejection reason. If no suitable group is found within the crop and resolution limits, the report says so; the search is bounded, so that does not prove no compatible partner exists elsewhere in the collection.
 
 Open the printed `report.html` in your browser. Each candidate has an ID such as `c0001`, a wallpaper preview, source thumbnails, and source paths. The paired `manifest.json` records hashes, dimensions, and layout details. Keep the entire run directory until finalization.
 
