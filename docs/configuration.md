@@ -45,6 +45,8 @@ Generation commands expose `--source`, `--recursive` / `--no-recursive`, `--widt
 
 Collage batch limits are command-line options: `--max-candidates` defaults to 10 generated wallpapers, and `--max-images` defaults to 100 source images examined. Both require positive integers; they do not have environment settings. See the [collage workflow](../README.md#2-generate-collage-candidates).
 
+Ordering is also controlled through command-line options: `--shuffle` randomizes the filename pool before the input limit and grouping; `--seed INTEGER` implies shuffle and fixes its order. Without either option, the existing sorted order is used. The chosen seed is recorded in the run rather than stored in `.env`.
+
 ## Public repository hygiene
 
 - Keep machine-specific paths and future credentials in ignored `.env` files or process environment variables. No credentials are required for the current local image workflows.

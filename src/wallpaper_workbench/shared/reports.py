@@ -49,6 +49,12 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
                        f'from at most {limits["max_images"]} source images examined. '
                        'This report may cover only part of the collection. '
                        'Files outside this batch are not listed as skipped.</p>')
+    ordering_note = ""
+    if "ordering" in manifest:
+        ordering = manifest["ordering"]
+        ordering_note = (f'<p>Image order: shuffled. Seed: <code>{ordering["seed"]}</code>. '
+                         'Reuse this seed with the same collection and settings to repeat the search.</p>'
+                         if ordering["shuffle"] else '<p>Image order: sorted by filename.</p>')
     sections = []
     for candidate in manifest["candidates"]:
         output = candidate["output"]["path"]
@@ -76,5 +82,5 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
             'Use the candidate IDs below with finalize --candidate, or approve this entire run with finalize --all. '
             'This report does not approve or delete anything. '
             'After finalization, see finalize.json in this run directory for destination and archive roots.</p>'
-            + limits_note + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')
+            + limits_note + ordering_note + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')
     (run / "report.html").write_text(body)

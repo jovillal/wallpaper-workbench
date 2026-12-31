@@ -13,7 +13,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from wallpaper_workbench.cli import main
-from wallpaper_workbench.collage.workflow import collage, layout
+from wallpaper_workbench.collage.workflow import collage, groups, layout
 from wallpaper_workbench.finalize.workflow import finalize
 from wallpaper_workbench.selection.workflow import select
 from wallpaper_workbench.shared.config import load_settings, read_env, Settings
@@ -287,6 +287,87 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(inspected.call_count, 2)
         self.assertEqual(len(images), 1)
         self.assertEqual(len(errors), 1)
+
+    def test_shuffle_samples_before_input_limit_and_repeats_with_seed(self):
+        paths = self.portraits(9)
+        with patch("wallpaper_workbench.shared.images.inspect", wraps=inspect) as inspected:
+            first, errors = scan(self.source, False, max_images=3, shuffle_seed=42)
+        self.assertEqual(inspected.call_count, 3)
+        self.assertFalse(errors)
+        second, _ = scan(self.source, False, max_images=3, shuffle_seed=42)
+        different, _ = scan(self.source, False, max_images=3, shuffle_seed=17)
+        self.assertEqual(first, second)
+        self.assertNotEqual([item["path"] for item in first], [item["path"] for item in different])
+        self.assertNotEqual({item["path"] for item in first}, {str(path) for path in paths[:3]})
+
+    def test_shuffle_respects_recursion_exclusions_and_symlinks(self):
+        root = self.image("root.png", (80, 135))
+        child = self.image("nested/child.png", (80, 135))
+        excluded = self.image("excluded/generated.png", (80, 135))
+        (self.source / "linked.png").symlink_to(root)
+        (self.source / "linked-folder").symlink_to(child.parent, target_is_directory=True)
+        images, errors = scan(self.source, True, (excluded.parent,), shuffle_seed=0)
+        self.assertFalse(errors)
+        self.assertEqual({item["path"] for item in images}, {str(root), str(child)})
+        images, _ = scan(self.source, False, shuffle_seed=0)
+        self.assertEqual([item["path"] for item in images], [str(root)])
+
+    def test_grouping_preserves_supplied_order(self):
+        images = [{"path": name, "width": 80, "height": 135} for name in ("z", "y", "x")]
+        group, geometry = next(groups(images, self.settings))
+        self.assertEqual([image["path"] for image in group], ["z", "y", "x"])
+        self.assertIsNotNone(geometry)
+
+    def test_shuffling_finds_partner_outside_sorted_search_window(self):
+        anchor = self.image("a-anchor.png", (120, 108))
+        for index in range(20):
+            self.image(f"b-filler{index:02}.png", (500, 108))
+        partner = self.image("z-partner.png", (72, 108))
+        sorted_run = collage(self.settings, self.runs)
+        self.assertFalse(json.loads((sorted_run / "manifest.json").read_text())["candidates"])
+        shuffled_run = collage(self.settings, self.runs, shuffle=True, seed=0)
+        manifest = json.loads((shuffled_run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 1)
+        self.assertEqual({item["path"] for item in manifest["candidates"][0]["sources"]}, {str(anchor), str(partner)})
+
+    def test_seeded_collage_repeats_sources_layouts_and_image_bytes(self):
+        self.portraits(9)
+        manifests = []
+        for _ in range(2):
+            run = collage(self.settings, self.runs, seed=42, max_images=6, max_candidates=1)
+            manifest = json.loads((run / "manifest.json").read_text())
+            self.assertEqual(manifest["ordering"], {"shuffle": True, "seed": 42})
+            self.assertIn('Seed: <code>42</code>', (run / "report.html").read_text())
+            manifests.append(manifest)
+        first, second = (manifest["candidates"][0] for manifest in manifests)
+        self.assertEqual(first["sources"], second["sources"])
+        self.assertEqual(first["layout"], second["layout"])
+        self.assertEqual(first["output"]["sha256"], second["output"]["sha256"])
+        self.assertNotEqual(first["output"]["path"], second["output"]["path"])
+        self.assertEqual(len(list(self.source.iterdir())), 9)
+
+    def test_generated_shuffle_seed_can_replay_run(self):
+        self.portraits(9)
+        first_run = collage(self.settings, self.runs, shuffle=True, max_images=3, max_candidates=1)
+        first = json.loads((first_run / "manifest.json").read_text())
+        seed = first["ordering"]["seed"]
+        self.assertIsInstance(seed, int)
+        second_run = collage(self.settings, self.runs, seed=seed, max_images=3, max_candidates=1)
+        second = json.loads((second_run / "manifest.json").read_text())
+        self.assertEqual(first["candidates"][0]["sources"], second["candidates"][0]["sources"])
+        self.assertEqual(first["candidates"][0]["output"]["sha256"], second["candidates"][0]["output"]["sha256"])
+        self.finish(second_run, apply=True)
+        self.assertEqual(len(list(self.source.iterdir())), 6)
+
+    def test_cli_shuffle_and_zero_seed(self):
+        self.portraits(9)
+        args = ["collage", "--source", str(self.source), "--width", "192", "--height", "108",
+                "--output-dir", str(self.runs), "--max-images", "3", "--max-candidates", "1", "--shuffle", "--seed", "0"]
+        with patch.dict(os.environ, {}, clear=True), redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(args), 0)
+        self.assertIn("Shuffle seed: 0", output.getvalue())
+        manifest = json.loads(next(self.runs.glob("*/manifest.json")).read_text())
+        self.assertEqual(manifest["ordering"], {"shuffle": True, "seed": 0})
 
     def test_small_input_batch_can_produce_no_candidates(self):
         self.portraits(3)

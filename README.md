@@ -54,7 +54,21 @@ By default, a run generates at most **10 wallpapers** and examines at most **100
 
 `--max-candidates` stops generation once enough wallpapers exist. `--max-images` caps source inspection, including unsuitable and unreadable images, so a run does not decode the entire collection first. Both must be positive integers and can be increased for larger batches. The folder's filenames are still listed and sorted; pixel decoding and hashing are limited to the input batch, and processing is sequential.
 
-Reports and manifests record the limits. Files outside the batch are not listed as skipped. A small batch can produce fewer wallpapers, or none, if its images do not form suitable groups. Batches always begin with the same sorted files; these limits do not provide pagination or automatically skip images used in previous runs.
+Reports and manifests record the limits. Files outside the batch are not listed as skipped. A small batch can produce fewer wallpapers, or none, if its images do not form suitable groups. By default, batches begin with the same sorted files; use `--shuffle` to try a different sample and different potential partners. Neither mode provides pagination or automatically skips images used in previous runs.
+
+To randomize the full eligible filename pool before applying the input limit and grouping:
+
+```sh
+.venv/bin/wallpaper-workbench collage --shuffle --max-candidates 3 --max-images 100
+```
+
+Each `--shuffle` run chooses a fresh random seed and records it in the manifest, HTML report, and terminal output. To repeat a search, pass that seed with the same source collection and settings:
+
+```sh
+.venv/bin/wallpaper-workbench collage --shuffle --seed 42 --max-candidates 3 --max-images 100
+```
+
+`--seed` also implies `--shuffle`, so the explicit shuffle flag is optional when supplying a seed. Reproducibility requires the same files, settings, and application/Python version; filenames and run IDs are still new for each invocation. Shuffling enumerates filenames across the configured source scope, including subfolders only when enabled. It does not decode the entire collection: only the chosen input batch is inspected. Grouping retains this order rather than sorting by filename again. This improves variety but does not guarantee finding every compatible combination.
 
 Portrait, square, and landscape images are considered together, grouped automatically two to four at a time, scaled proportionally to a common height, and placed side by side. Larger images may be downsized; upscaling remains disabled by default. No extra rotations are tried, and EXIF display orientation is respected. A centered crop makes each generated JPEG exactly 1920×1080, within the allowed crop fraction. Original files stay untouched, and no source is reused within a run.
 
@@ -64,7 +78,7 @@ Open the printed `report.html` in your browser. Each candidate has an ID such as
 
 Wallpaper filenames include the full random run ID and candidate number: `RUN_ID_c0001.jpg`, `RUN_ID_c0002.jpg`, and so on. Candidate IDs remain short for approval commands. Filenames stay the same during finalization, so wallpapers from different runs can also be collected in a single directory without repeating names. Existing reports using the older `c0001.jpg` names remain supported and retain their original filenames.
 
-Grouping is deterministic and searches at most 18 companions per anchor image. It favors low crop amounts, but does not guarantee globally optimal grouping or aesthetic matches. Unmatched, too-small, and unreadable images are listed in the report. Generating another run may reuse sources from previous runs; finalize approved images before generating the next batch if you want to avoid that.
+Grouping searches at most 18 companions per anchor image, in filename order by default or shuffled order when requested. It favors low crop amounts, but does not guarantee globally optimal grouping or aesthetic matches. Unmatched, too-small, and unreadable images are listed in the report. Generating another run may reuse sources from previous runs; finalize approved images before generating the next batch if you want to avoid that.
 
 ### digiKam tags
 
@@ -116,6 +130,7 @@ Reports embed thumbnails, so previews survive moves. Original file links can bec
 - `--allow-upscale` permits enlarging small images.
 - `--output-dir DIRECTORY` changes the run/report location for selection and collage commands.
 - Collage accepts `--max-candidates` (default 10) and `--max-images` (default 100) for bounded batches.
+- Collage accepts `--shuffle` for randomized batches and partners, plus optional `--seed INTEGER` to reproduce the order.
 - `--config FILE` explicitly selects a dotenv file.
 - Add `--help` after any command for its options.
 

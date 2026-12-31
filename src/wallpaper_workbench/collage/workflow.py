@@ -1,8 +1,9 @@
-"""Deterministic, bounded grouping and side-by-side wallpaper rendering."""
+"""Bounded grouping with optional seeded shuffling and wallpaper rendering."""
 
 from itertools import combinations
 import math
 from pathlib import Path
+import random
 
 from PIL import Image, ImageOps
 
@@ -35,7 +36,7 @@ def layout(group: list[dict], settings):
 
 
 def groups(images: list[dict], settings):
-    remaining = sorted(images, key=lambda item: item["path"])
+    remaining = list(images)
     leftovers = []
     while remaining:
         anchor = remaining.pop(0)
@@ -79,12 +80,19 @@ def render(group, geometry, settings, output: Path, *, xmp: bytes = b"") -> None
 
 
 def collage(settings, output: Path, *, max_candidates: int = DEFAULT_MAX_CANDIDATES,
-            max_images: int = DEFAULT_MAX_IMAGES) -> Path:
+            max_images: int = DEFAULT_MAX_IMAGES, shuffle: bool = False, seed: int | None = None) -> Path:
     if max_candidates < 1 or max_images < 1:
         raise ValueError("Maximum candidates and images must be positive integers")
+    shuffle = shuffle or seed is not None
+    if shuffle and seed is None:
+        seed = random.SystemRandom().getrandbits(64)
     run, manifest = new_run(output, settings, "collage")
     manifest["limits"] = {"max_candidates": max_candidates, "max_images": max_images}
-    images, manifest["errors"] = scan(settings.source, settings.recursive, (output.resolve(),), max_images=max_images)
+    manifest["ordering"] = {"shuffle": shuffle, "seed": seed}
+    images, manifest["errors"] = scan(settings.source, settings.recursive, (output.resolve(),),
+                                      max_images=max_images, shuffle_seed=seed)
+    if not shuffle:
+        images.sort(key=lambda item: item["path"])
     previews = {}
     (run / "wallpapers").mkdir()
     save_manifest(run, manifest)

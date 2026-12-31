@@ -4,6 +4,7 @@ import base64
 from io import BytesIO
 import os
 from pathlib import Path
+import random
 import warnings
 
 from PIL import Image, ImageOps
@@ -36,11 +37,11 @@ def inspect(path: Path) -> dict:
             "bytes": path.stat().st_size, "sha256": file_hash(path)}
 
 
-def scan(source: Path, recursive: bool, excluded=(), *, max_images: int | None = None) -> tuple[list[dict], list[dict]]:
+def scan(source: Path, recursive: bool, excluded=(), *, max_images: int | None = None,
+         shuffle_seed: int | None = None) -> tuple[list[dict], list[dict]]:
     if max_images is not None and max_images < 1:
         raise ValueError("Maximum images must be a positive integer")
     images, errors = [], []
-    examined = 0
     excluded = tuple(path.resolve() for path in excluded)
 
     def ignored(path):
@@ -49,20 +50,27 @@ def scan(source: Path, recursive: bool, excluded=(), *, max_images: int | None =
     def on_error(error):
         errors.append({"path": str(error.filename), "reason": str(error)})
 
-    for directory, folders, files in os.walk(source, followlinks=False, onerror=on_error):
-        base = Path(directory)
-        folders[:] = sorted(name for name in folders if recursive and not ignored(base / name))
-        for name in sorted(files):
-            path = base / name
-            if ignored(path) or path.suffix.lower() not in EXTENSIONS or not path.is_file():
-                continue
-            if max_images is not None and examined >= max_images:
-                return images, errors
-            examined += 1
-            try:
-                images.append(inspect(path))
-            except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
-                errors.append({"path": str(path), "reason": str(error)})
+    def image_paths():
+        for directory, folders, files in os.walk(source, followlinks=False, onerror=on_error):
+            base = Path(directory)
+            folders[:] = sorted(name for name in folders if recursive and not ignored(base / name))
+            for name in sorted(files):
+                path = base / name
+                if not ignored(path) and path.suffix.lower() in EXTENSIONS and path.is_file():
+                    yield path
+
+    paths = image_paths()
+    if shuffle_seed is not None:
+        # Enumerate filenames, not image pixels, before choosing a random batch.
+        paths = sorted(paths)
+        random.Random(shuffle_seed).shuffle(paths)
+    for examined, path in enumerate(paths):
+        if max_images is not None and examined >= max_images:
+            break
+        try:
+            images.append(inspect(path))
+        except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
+            errors.append({"path": str(path), "reason": str(error)})
     return images, errors
 
 
