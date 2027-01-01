@@ -3,9 +3,11 @@
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from itertools import combinations
 import json
 import os
 from pathlib import Path
+import random
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,7 +15,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from wallpaper_workbench.cli import main
-from wallpaper_workbench.collage.workflow import collage, groups, layout
+from wallpaper_workbench.collage.workflow import collage, groups, layout, SearchState
 from wallpaper_workbench.finalize.workflow import finalize
 from wallpaper_workbench.selection.workflow import select
 from wallpaper_workbench.shared.config import load_settings, read_env, Settings
@@ -318,17 +320,99 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual([image["path"] for image in group], ["z", "y", "x"])
         self.assertIsNotNone(geometry)
 
-    def test_shuffling_finds_partner_outside_sorted_search_window(self):
+    def test_full_batch_search_finds_distant_partner_in_either_order(self):
         anchor = self.image("a-anchor.png", (120, 108))
         for index in range(20):
             self.image(f"b-filler{index:02}.png", (500, 108))
         partner = self.image("z-partner.png", (72, 108))
         sorted_run = collage(self.settings, self.runs)
-        self.assertFalse(json.loads((sorted_run / "manifest.json").read_text())["candidates"])
+        self.assertEqual(len(json.loads((sorted_run / "manifest.json").read_text())["candidates"]), 1)
         shuffled_run = collage(self.settings, self.runs, shuffle=True, seed=0)
         manifest = json.loads((shuffled_run / "manifest.json").read_text())
         self.assertEqual(len(manifest["candidates"]), 1)
         self.assertEqual({item["path"] for item in manifest["candidates"][0]["sources"]}, {str(anchor), str(partner)})
+
+    def test_search_keeps_finding_distant_disjoint_pairs_until_limit(self):
+        for index in range(4):
+            self.image(f"a-anchor{index}.png", (120, 108))
+        for index in range(20):
+            self.image(f"b-filler{index:02}.png", (500, 108))
+        for index in range(4):
+            self.image(f"z-partner{index}.png", (72, 108))
+        run = collage(self.settings, self.runs, max_candidates=3)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 3)
+        self.assertEqual(manifest["search"]["stop_reason"], "candidate_limit_reached")
+        self.assertEqual(manifest["search"]["unused_images"], 22)
+        paths = [item["path"] for record in manifest["candidates"] for item in record["sources"]]
+        self.assertEqual(len(set(paths)), 6)
+        self.assertIn("Requested wallpaper limit reached", (run / "report.html").read_text())
+
+    def test_search_really_exhausts_remaining_batch(self):
+        self.image("a-anchor.png", (120, 108))
+        self.image("b-partner.png", (72, 108))
+        self.image("c-unsuitable.png", (500, 108))
+        run = collage(self.settings, self.runs)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertEqual(len(manifest["candidates"]), 1)
+        self.assertEqual(manifest["search"]["stop_reason"], "search_exhausted")
+        self.assertEqual(manifest["search"]["unused_images"], 1)
+        self.assertIn("No compatible 2–4-image groups remain", (run / "report.html").read_text())
+
+    def test_all_batch_images_used_stop_reason(self):
+        run, manifest = self.generate()
+        self.assertEqual(manifest["search"]["stop_reason"], "images_exhausted")
+        self.assertEqual(manifest["search"]["unused_images"], 0)
+
+    def test_search_budget_stops_without_claiming_no_matches_exist(self):
+        self.portraits(6)
+        run = collage(self.settings, self.runs, max_search_steps=1)
+        manifest = json.loads((run / "manifest.json").read_text())
+        self.assertFalse(manifest["candidates"])
+        self.assertEqual(manifest["search"]["stop_reason"], "search_limit_reached")
+        self.assertEqual(manifest["search"]["steps"], 1)
+        self.assertEqual(len(manifest["skipped"]), 6)
+        self.assertTrue(all("Not searched to completion" in item["reason"] for item in manifest["skipped"]))
+        self.assertIn("remaining combinations were not exhausted", (run / "report.html").read_text())
+        longer = collage(self.settings, self.runs, max_search_steps=10000)
+        self.assertEqual(len(json.loads((longer / "manifest.json").read_text())["candidates"]), 2)
+
+    def test_four_image_group_is_found_when_pairs_and_triples_do_not_fit(self):
+        images = [{"path": str(index), "width": 48, "height": 108} for index in range(4)]
+        search = SearchState()
+        found = list(groups(images, self.settings, search=search))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found[0][0]), 4)
+        self.assertIsNotNone(found[0][1])
+        self.assertEqual(search.stop_reason, "images_exhausted")
+
+    def test_ratio_pruning_does_not_miss_groups_in_small_exhaustive_fixtures(self):
+        rng = random.Random(42)
+        for case in range(40):
+            settings = Settings(self.source, width=192, height=108,
+                                max_crop=(0, 0.1, 0.25)[case % 3], allow_upscale=bool(case % 2))
+            images = [{"path": str(index), "width": rng.randint(20, 300), "height": rng.randint(50, 300)}
+                      for index in range(8)]
+            search = SearchState()
+            results = list(groups(images, settings, search=search))
+            used = [image["path"] for group, geometry in results if geometry is not None for image in group]
+            self.assertEqual(len(used), len(set(used)))
+            remaining = [image for image in images if image["path"] not in used]
+            self.assertIn(search.stop_reason, ("search_exhausted", "images_exhausted"))
+            for size in range(2, 5):
+                for group in combinations(remaining, size):
+                    self.assertIsNone(layout(group, settings), f"Missed a valid group in case {case}")
+
+    def test_cli_search_budget_and_stop_reason(self):
+        self.portraits(3)
+        args = ["collage", "--source", str(self.source), "--width", "192", "--height", "108",
+                "--output-dir", str(self.runs), "--max-search-steps", "1"]
+        with patch.dict(os.environ, {}, clear=True), redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(args), 0)
+        self.assertIn("Search work limit reached", output.getvalue())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            main(["collage", "--max-search-steps", "0"])
+        self.assertEqual(error.exception.code, 2)
 
     def test_seeded_collage_repeats_sources_layouts_and_image_bytes(self):
         self.portraits(9)
@@ -378,7 +462,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue((run / "report.html").exists())
 
     def test_invalid_collage_limits_do_not_create_run(self):
-        for limits in ({"max_candidates": 0}, {"max_candidates": -1}, {"max_images": 0}):
+        for limits in ({"max_candidates": 0}, {"max_candidates": -1}, {"max_images": 0}, {"max_search_steps": 0}):
             with self.subTest(limits=limits), self.assertRaisesRegex(ValueError, "positive"):
                 collage(self.settings, self.runs, **limits)
         self.assertFalse(self.runs.exists())

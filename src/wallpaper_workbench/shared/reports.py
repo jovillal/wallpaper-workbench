@@ -41,6 +41,17 @@ def source_previews(sources: list[dict]) -> str:
                    + f'<figcaption>{escape(source["path"])}</figcaption></figure>' for source in sources)
 
 
+def search_summary(search: dict) -> str:
+    messages = {
+        "candidate_limit_reached": "Requested wallpaper limit reached.",
+        "search_exhausted": "No compatible 2–4-image groups remain in the selected batch.",
+        "images_exhausted": "No unused readable images remain in the selected batch.",
+        "search_limit_reached": "Search work limit reached; remaining combinations were not exhausted. Rerun with a larger --max-search-steps for a longer search.",
+        "searching": "Search in progress.",
+    }
+    return f'{messages[search["stop_reason"]]} Search steps: {search["steps"]:,}/{search["max_steps"]:,}.'
+
+
 def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
     limits_note = ""
     if "limits" in manifest:
@@ -55,6 +66,7 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
         ordering_note = (f'<p>Image order: shuffled. Seed: <code>{ordering["seed"]}</code>. '
                          'Reuse this seed with the same collection and settings to repeat the search.</p>'
                          if ordering["shuffle"] else '<p>Image order: sorted by filename.</p>')
+    search_note = '<p>' + escape(search_summary(manifest["search"])) + '</p>' if "search" in manifest else ""
     sections = []
     for candidate in manifest["candidates"]:
         output = candidate["output"]["path"]
@@ -82,5 +94,5 @@ def write_report(run: Path, manifest: dict, previews: dict[str, str]) -> None:
             'Use the candidate IDs below with finalize --candidate, or approve this entire run with finalize --all. '
             'This report does not approve or delete anything. '
             'After finalization, see finalize.json in this run directory for destination and archive roots.</p>'
-            + limits_note + ordering_note + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')
+            + limits_note + ordering_note + search_note + "".join(sections) + '<h2>Skipped files and errors</h2><ul>' + diagnostics + '</ul></html>')
     (run / "report.html").write_text(body)

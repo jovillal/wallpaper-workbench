@@ -72,13 +72,28 @@ Each `--shuffle` run chooses a fresh random seed and records it in the manifest,
 
 Portrait, square, and landscape images are considered together, grouped automatically two to four at a time, scaled proportionally to a common height, and placed side by side. Larger images may be downsized; upscaling remains disabled by default. No extra rotations are tried, and EXIF display orientation is respected. A centered crop makes each generated JPEG exactly 1920×1080, within the allowed crop fraction. Original files stay untouched, and no source is reused within a run.
 
-For example, a 2400×2160 landscape image and a 1440×2160 portrait image can both be downsized to height 1080, producing 1200×1080 and 720×1080 panels: exactly 1920×1080 with no cropping. An image's individual orientation is not a rejection reason. If no suitable group is found within the crop and resolution limits, the report says so; the search is bounded, so that does not prove no compatible partner exists elsewhere in the collection.
+For example, a 2400×2160 landscape image and a 1440×2160 portrait image can both be downsized to height 1080, producing 1200×1080 and 720×1080 panels: exactly 1920×1080 with no cropping. An image's individual orientation is not a rejection reason. The report distinguishes incompatible images, completed searches, and searches stopped by a work limit.
 
 Open the printed `report.html` in your browser. Each candidate has an ID such as `c0001`, a wallpaper preview, source thumbnails, and source paths. The paired `manifest.json` records hashes, dimensions, and layout details. Keep the entire run directory until finalization.
 
 Wallpaper filenames include the full random run ID and candidate number: `RUN_ID_c0001.jpg`, `RUN_ID_c0002.jpg`, and so on. Candidate IDs remain short for approval commands. Filenames stay the same during finalization, so wallpapers from different runs can also be collected in a single directory without repeating names. Existing reports using the older `c0001.jpg` names remain supported and retain their original filenames.
 
-Grouping searches at most 18 companions per anchor image, in filename order by default or shuffled order when requested. It favors low crop amounts, but does not guarantee globally optimal grouping or aesthetic matches. Unmatched, too-small, and unreadable images are listed in the report. Generating another run may reuse sources from previous runs; finalize approved images before generating the next batch if you want to avoid that.
+Grouping considers partners anywhere in the selected batch. It searches for compatible pairs first, then triples, then groups of four, and repeats with unused images after each match. Aspect-ratio bounds skip impossible combinations without rendering them. Filename order or the shuffle seed controls which anchors are tried first. The first compatible group is used; this favors using fewer sources per wallpaper but does not guarantee the lowest possible crop, the greatest possible total number of wallpapers, or aesthetic matches.
+
+The terminal output and report explain why a run stopped:
+
+- **Requested wallpaper limit reached:** `--max-candidates` wallpapers were generated.
+- **No unused readable images remain:** all readable images in the selected batch were used.
+- **No compatible groups remain:** the remaining batch was searched for groups of two to four under the current crop and resolution constraints.
+- **Search work limit reached:** the search is incomplete, so remaining images are not declared incompatible.
+
+To protect slower computers, search work defaults to **250,000 steps per run**. A step represents visiting a search branch or checking a candidate layout, not a fixed amount of time. Increase it for a longer search when the report says this limit was reached:
+
+```sh
+.venv/bin/wallpaper-workbench collage --shuffle --max-candidates 10 --max-images 200 --max-search-steps 1000000
+```
+
+`--max-search-steps` must be a positive integer. Search exhaustion refers only to unused images inside the batch chosen by `--max-images`, not the entire source collection. There is no automatic next batch. Rerunning with the same seed starts a new search rather than resuming one; if sources remain, it may regenerate previously used combinations. Finalize approved images before the next batch to avoid reusing them. Sources that are too short, unreadable, or not fully searched are identified separately in the report.
 
 ### digiKam tags
 

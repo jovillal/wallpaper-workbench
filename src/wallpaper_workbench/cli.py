@@ -5,10 +5,11 @@ import json
 from pathlib import Path
 import sys
 
-from .collage.workflow import collage, DEFAULT_MAX_CANDIDATES, DEFAULT_MAX_IMAGES
+from .collage.workflow import collage, DEFAULT_MAX_CANDIDATES, DEFAULT_MAX_IMAGES, DEFAULT_MAX_SEARCH_STEPS
 from .finalize.workflow import finalize
 from .selection.workflow import select
 from .shared.config import load_settings
+from .shared.reports import search_summary
 
 
 def positive_integer(value: str) -> int:
@@ -42,6 +43,8 @@ def parser() -> argparse.ArgumentParser:
                           help=f"Maximum source images to examine, including unsuitable/unreadable files (default: {DEFAULT_MAX_IMAGES})")
     collages.add_argument("--shuffle", action="store_true", help="Shuffle the full filename pool before sampling and grouping")
     collages.add_argument("--seed", type=int, help="Reproducible shuffle seed; implies --shuffle")
+    collages.add_argument("--max-search-steps", type=positive_integer, default=DEFAULT_MAX_SEARCH_STEPS,
+                          help=f"Maximum geometry-search work steps per run (default: {DEFAULT_MAX_SEARCH_STEPS})")
     finish = commands.add_parser("finalize", parents=[common], help="Move approved collages and archive their sources")
     finish.add_argument("manifest", type=Path)
     approval = finish.add_mutually_exclusive_group(required=True)
@@ -63,7 +66,7 @@ def main(argv=None) -> int:
             run = select(settings, args.output_dir, args.destination, args.apply)
         elif args.command == "collage":
             run = collage(settings, args.output_dir, max_candidates=args.max_candidates, max_images=args.max_images,
-                          shuffle=args.shuffle, seed=args.seed)
+                          shuffle=args.shuffle, seed=args.seed, max_search_steps=args.max_search_steps)
         else:
             plan = finalize(settings, args.manifest, args.candidate, args.destination, args.archive,
                             apply=args.apply, delete_sources=args.delete_sources, all_candidates=args.all_candidates)
@@ -78,6 +81,8 @@ def main(argv=None) -> int:
                   f"{manifest['limits']['max_images']} source images. This run may cover only part of the collection.")
         if manifest.get("ordering", {}).get("shuffle"):
             print(f"Shuffle seed: {manifest['ordering']['seed']}")
+        if "search" in manifest:
+            print(search_summary(manifest["search"]))
         return 0
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Error: {error}", file=sys.stderr)

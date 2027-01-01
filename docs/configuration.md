@@ -47,6 +47,8 @@ Collage batch limits are command-line options: `--max-candidates` defaults to 10
 
 Ordering is also controlled through command-line options: `--shuffle` randomizes the filename pool before the input limit and grouping; `--seed INTEGER` implies shuffle and fixes its order. Without either option, the existing sorted order is used. The chosen seed is recorded in the run rather than stored in `.env`.
 
+`--max-search-steps` is a positive command-line work budget, defaulting to 250000 per collage run. It limits combination-search branches and layout checks across the selected batch. The report distinguishes hitting this budget from exhausting valid groups. Increasing it does not inspect more source files; change `--max-images` separately to expand the batch.
+
 ## Public repository hygiene
 
 - Keep machine-specific paths and future credentials in ignored `.env` files or process environment variables. No credentials are required for the current local image workflows.
